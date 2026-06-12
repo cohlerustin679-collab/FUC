@@ -1,0 +1,52 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Download Stockfish
+        run: |
+          curl -L "https://github.com/official-stockfish/Stockfish/releases/download/sf_17/stockfish-android-armv8.zip" -o sf.zip || true
+          if [ -f sf.zip ]; then
+            unzip -o sf.zip -d sf_out/ || true
+            BIN=$(find sf_out/ -type f ! -name "*.zip" ! -name "*.txt" | head -1)
+            if [ -n "$BIN" ]; then
+              cp "$BIN" app/src/main/assets/stockfish
+              chmod +x app/src/main/assets/stockfish
+            fi
+          fi
+          ls app/src/main/assets/ || mkdir -p app/src/main/assets
+          [ -f app/src/main/assets/stockfish ] || echo "placeholder" > app/src/main/assets/stockfish
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle*') }}
+
+      - name: Build APK
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: chess-overlay-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
